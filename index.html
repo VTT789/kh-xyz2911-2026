@@ -4137,15 +4137,67 @@
 				let activeWebAudioSource = null;
 				let sharedEdgeAudio = null;
 				let isMobileAudioUnlocked = false;
+				let _didSleepOrHide = false;
+				let _needsUserGestureAudioReset = false;
+				let _pendingAutoResumeOnTap = false;
+				let _lastUserSpeechStartTs = 0;
+				let _screenWakeLock = null;
+
+				try {
+					if (typeof navigator !== "undefined" && navigator.audioSession && navigator.audioSession.type !== "playback") {
+						navigator.audioSession.type = "playback";
+					}
+				} catch (_) {}
+
+				async function requestScreenWakeLock() {
+					try {
+						if ("wakeLock" in navigator && !document.hidden && !_screenWakeLock) {
+							_screenWakeLock = await navigator.wakeLock.request("screen");
+							_screenWakeLock.addEventListener("release", () => {
+								_screenWakeLock = null;
+							});
+						}
+					} catch (_) {}
+				}
+
+				function releaseScreenWakeLock() {
+					try {
+						if (_screenWakeLock) {
+							_screenWakeLock.release().catch(() => {});
+							_screenWakeLock = null;
+						}
+					} catch (_) {}
+				}
+
+				function resetStaleMobileAudioContext() {
+					if (mobileAudioCtx && (mobileAudioCtx.state === "closed" || mobileAudioCtx.state === "interrupted")) {
+						try { mobileAudioCtx.close().catch(() => {}); } catch (_) {}
+						mobileAudioCtx = null;
+					}
+				}
+
+				function createMobileAudioContext() {
+					const AudioCtx = window.AudioContext || window.webkitAudioContext;
+					if (!AudioCtx) return null;
+					const ctx = new AudioCtx();
+					try {
+						ctx.addEventListener("statechange", () => {
+							if (ctx === mobileAudioCtx && (ctx.state === "interrupted" || ctx.state === "closed")) {
+								_needsUserGestureAudioReset = true;
+								isMobileAudioUnlocked = false;
+								ctx.__primed = false;
+							}
+						});
+					} catch (_) {}
+					return ctx;
+				}
 
 				function getMobileAudioContext() {
-					if (!mobileAudioCtx || mobileAudioCtx.state === 'closed') {
-						const AudioCtx = window.AudioContext || window.webkitAudioContext;
-						if (AudioCtx) {
-							mobileAudioCtx = new AudioCtx();
-						}
+					resetStaleMobileAudioContext();
+					if (!mobileAudioCtx) {
+						mobileAudioCtx = createMobileAudioContext();
 					}
-					if (mobileAudioCtx && mobileAudioCtx.state !== 'running') {
+					if (mobileAudioCtx && mobileAudioCtx.state !== "running") {
 						mobileAudioCtx.resume().catch(() => {});
 					}
 					return mobileAudioCtx;
@@ -4167,14 +4219,33 @@
 					return sharedEdgeAudio;
 				}
 
-				function unlockMobileAudio() {
+				function unlockMobileAudio(ev) {
+					const hasDomGesture = !!(ev && typeof ev.type === "string");
+					if (hasDomGesture && ev.isTrusted === false) return;
+
+					try {
+						if (typeof navigator !== "undefined" && navigator.audioSession && navigator.audioSession.type !== "playback") {
+							navigator.audioSession.type = "playback";
+						}
+					} catch (_) {}
+
+					// Recreate WebAudio context only inside genuine iOS/browser user activation events
+					if (hasDomGesture && (_needsUserGestureAudioReset || _didSleepOrHide || (mobileAudioCtx && (mobileAudioCtx.state === "interrupted" || mobileAudioCtx.state === "closed")))) {
+						if (mobileAudioCtx) {
+							try { mobileAudioCtx.close().catch(() => {}); } catch (_) {}
+							mobileAudioCtx = null;
+						}
+						_needsUserGestureAudioReset = false;
+						_didSleepOrHide = false;
+					}
+
 					try {
 						const ctx = getMobileAudioContext();
 						if (ctx) {
 							if (ctx.state !== "running") {
 								ctx.resume().catch(() => {});
 							}
-							if (!ctx.__primed) {
+							if (hasDomGesture || !ctx.__primed) {
 								const buf = ctx.createBuffer(1, 1, 22050);
 								const src = ctx.createBufferSource();
 								src.buffer = buf;
@@ -4185,63 +4256,135 @@
 						}
 					} catch (_) {}
 
-					try {
-						const el = getSharedEdgeAudio();
-						if (el && !isMobileAudioUnlocked && !el._isActivelyPlaying) {
-							if (el.paused || el.error) {
-								el.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
-								const p = el.play();
-								if (p && typeof p.then === "function") {
-									p.then(() => {
-										if (!el._isActivelyPlaying) el.pause();
+					if (hasDomGesture) {
+						try {
+							const el = getSharedEdgeAudio();
+							if (el && !isMobileAudioUnlocked && !el._unlockingSilent && !el._isActivelyPlaying && !el._pendingRealPlay) {
+								if (el.paused || el.error) {
+									const myGen = (el._unlockGen = (el._unlockGen || 0) + 1);
+									el._unlockingSilent = true;
+									el.muted = false;
+									el.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+									const p = el.play();
+									if (p && typeof p.then === "function") {
+										p.then(() => {
+											if (el._unlockGen === myGen) {
+												el._unlockingSilent = false;
+												if (!el._isActivelyPlaying && !el._pendingRealPlay) {
+													try { el.pause(); } catch (_) {}
+												}
+												isMobileAudioUnlocked = true;
+											}
+										}).catch(() => {
+											if (el._unlockGen === myGen) {
+												el._unlockingSilent = false;
+											}
+										});
+									} else {
+										el._unlockingSilent = false;
 										isMobileAudioUnlocked = true;
-									}).catch(() => {});
-								} else {
-									isMobileAudioUnlocked = true;
+									}
 								}
 							}
+						} catch (_) {}
+
+						if (_pendingAutoResumeOnTap && typeof autoActive !== "undefined" && autoActive) {
+							_pendingAutoResumeOnTap = false;
+							const scheduledAt = Date.now();
+							setTimeout(() => {
+								if (autoActive && _lastUserSpeechStartTs < scheduledAt && typeof pickRandom === "function") {
+									pickRandom();
+								}
+							}, 80);
 						}
-					} catch (_) {}
+					}
 				}
 
 				window.unlockMobileAudio = unlockMobileAudio;
 
-				// Global gesture capture listeners to prime audio on first user touch/click
-				["touchstart", "touchend", "pointerdown", "mousedown", "click", "keydown"].forEach((evt) => {
+				// Global gesture capture listeners restricted to valid iOS user-activation events (no touchstart/pointerdown!)
+				["touchend", "mouseup", "click", "keydown"].forEach((evt) => {
 					window.addEventListener(evt, unlockMobileAudio, { capture: true, passive: true });
-					document.addEventListener(evt, unlockMobileAudio, { capture: true, passive: true });
 				});
 
-				// Robust background/app-switch resume listeners for mobile browsers (iOS Safari & Android Chrome)
-				["visibilitychange", "pageshow", "focus"].forEach((evt) => {
-					window.addEventListener(evt, () => {
-						if (!document.hidden || evt === "pageshow" || evt === "focus") {
-							try {
-								if (mobileAudioCtx) {
-									if (mobileAudioCtx.state === "closed") {
-										const AudioCtx = window.AudioContext || window.webkitAudioContext;
-										if (AudioCtx) mobileAudioCtx = new AudioCtx();
-									}
-									if (mobileAudioCtx && mobileAudioCtx.state !== "running") {
-										mobileAudioCtx.resume().catch(() => {});
-									}
-								}
-								unlockMobileAudio();
-							} catch (_) {}
+				function handleAppSleepOrHide() {
+					_didSleepOrHide = true;
+					_needsUserGestureAudioReset = true;
+					isMobileAudioUnlocked = false;
+					if (_speechCancelToken) {
+						_speechCancelToken.cancelled = true;
+						_speechCancelToken = null;
+					}
+					if (typeof autoTimer !== "undefined" && autoTimer) {
+						clearTimeout(autoTimer);
+						autoTimer = null;
+					}
+					_killAudioOnly(true);
+					if (typeof window.speechSynthesis !== "undefined") {
+						try { window.speechSynthesis.cancel(); } catch (_) {}
+					}
+					if (mobileAudioCtx) {
+						mobileAudioCtx.__primed = false;
+						try { mobileAudioCtx.close().catch(() => {}); } catch (_) {}
+						mobileAudioCtx = null;
+					}
+				}
+
+				function handleAppWakeOrShow() {
+					try {
+						if (typeof navigator !== "undefined" && navigator.audioSession && navigator.audioSession.type !== "playback") {
+							navigator.audioSession.type = "playback";
 						}
-					});
+					} catch (_) {}
+					try {
+						resetStaleMobileAudioContext();
+						if (mobileAudioCtx && mobileAudioCtx.state === "suspended") {
+							mobileAudioCtx.resume().catch(() => {});
+						}
+						if (typeof autoActive !== "undefined" && autoActive) {
+							requestScreenWakeLock();
+						}
+					} catch (_) {}
+				}
+
+				// Robust sleep/background/app-switch recovery for mobile browsers (iOS Safari & Android Chrome)
+				document.addEventListener("visibilitychange", () => {
+					if (document.hidden) {
+						handleAppSleepOrHide();
+					} else {
+						handleAppWakeOrShow();
+					}
+				});
+				window.addEventListener("pagehide", handleAppSleepOrHide);
+				window.addEventListener("pageshow", handleAppWakeOrShow);
+				window.addEventListener("focus", handleAppWakeOrShow);
+				window.addEventListener("blur", () => {
+					_didSleepOrHide = true;
+					_needsUserGestureAudioReset = true;
+					isMobileAudioUnlocked = false;
+					if (mobileAudioCtx) {
+						mobileAudioCtx.__primed = false;
+					}
 				});
 
 				// ---- Speech cancellation token ----
 				let _speechCancelToken = null;
 
-				function _killAudioOnly() {
+				function _killAudioOnly(forceAll = false) {
 					if (activeWebAudioSource) {
 						try { activeWebAudioSource.stop(); } catch (_) {}
 						activeWebAudioSource = null;
 					}
 					if (sharedEdgeAudio) {
-						try { sharedEdgeAudio.pause(); sharedEdgeAudio.currentTime = 0; } catch (_) {}
+						sharedEdgeAudio._isActivelyPlaying = false;
+						sharedEdgeAudio._pendingRealPlay = false;
+						sharedEdgeAudio.onended = null;
+						sharedEdgeAudio.onerror = null;
+						if (forceAll || !sharedEdgeAudio._unlockingSilent) {
+							sharedEdgeAudio._unlockGen = (sharedEdgeAudio._unlockGen || 0) + 1;
+							sharedEdgeAudio._unlockingSilent = false;
+							try { sharedEdgeAudio.pause(); sharedEdgeAudio.currentTime = 0; } catch (_) {}
+						}
 					}
 					if (currentAudio) {
 						try { currentAudio.pause(); } catch (_) {}
@@ -5872,6 +6015,7 @@
 				e.classList.remove("off");
 				e.classList.add("active");
 				e.innerText = "AUTO: ON";
+				if (typeof requestScreenWakeLock === "function") requestScreenWakeLock();
 				// Kill any existing speech
 				killAllSpeech();
 				// Start the cycle once — speakAutoSequence() will schedule the next cycle after speech ends
@@ -5882,6 +6026,8 @@
 				e.classList.remove("active");
 				e.classList.add("off");
 				e.innerText = "AUTO: OFF";
+				_pendingAutoResumeOnTap = false;
+				if (typeof releaseScreenWakeLock === "function") releaseScreenWakeLock();
 				if (autoTimer) {
 					clearTimeout(autoTimer);
 					autoTimer = null;
@@ -10426,9 +10572,10 @@
 							try { activeWebAudioSource.stop(); } catch (_) {}
 							activeWebAudioSource = null;
 						}
-						// Stop any active HTML5 audio
-						if (sharedEdgeAudio) {
+						// Stop any active HTML5 audio (do not abort an in-flight silent gesture unlock)
+						if (sharedEdgeAudio && (sharedEdgeAudio._isActivelyPlaying || !sharedEdgeAudio._unlockingSilent)) {
 							sharedEdgeAudio._isActivelyPlaying = false;
+							sharedEdgeAudio._pendingRealPlay = false;
 							try { sharedEdgeAudio.pause(); } catch (_) {}
 						}
 						if (currentAudio) {
@@ -10442,11 +10589,12 @@
 							if (playCtx.state !== "running") {
 								await Promise.race([
 									playCtx.resume().catch(() => {}),
-									new Promise(r => setTimeout(r, 60))
+									new Promise(r => setTimeout(r, 200))
 								]);
 							}
 							if (cancelToken && cancelToken.cancelled) return Promise.resolve();
 							if (playCtx.state === "running" && !entry.decodeFailed) {
+								let webAudioFrozen = false;
 								try {
 									let audioBuffer = (entry.decodedCtx === playCtx) ? entry.decodedBuffer : null;
 									if (!audioBuffer) {
@@ -10458,7 +10606,7 @@
 									}
 									if (cancelToken && cancelToken.cancelled) return Promise.resolve();
 
-									return await new Promise((resolve) => {
+									await new Promise((resolve) => {
 										const source = playCtx.createBufferSource();
 										source.buffer = audioBuffer;
 										source.connect(playCtx.destination);
@@ -10470,12 +10618,26 @@
 											if (hasEnded) return;
 											hasEnded = true;
 											clearTimeout(safetyTimer);
+											clearTimeout(freezeTimer);
 											if (activeWebAudioSource === source) {
 												activeWebAudioSource = null;
 											}
 											resolve();
 										};
 										const safetyTimer = setTimeout(finish, safetyMs);
+										const startCtxTime = playCtx.currentTime;
+										const freezeTimer = setTimeout(() => {
+											if (hasEnded || (cancelToken && cancelToken.cancelled)) return;
+											if (playCtx.currentTime <= startCtxTime + 0.002) {
+												webAudioFrozen = true;
+												_needsUserGestureAudioReset = true;
+												isMobileAudioUnlocked = false;
+												try { source.stop(); } catch (_) {}
+												try { playCtx.close().catch(() => {}); } catch (_) {}
+												if (mobileAudioCtx === playCtx) mobileAudioCtx = null;
+												finish();
+											}
+										}, 260);
 
 										source.onended = finish;
 										source.start(0);
@@ -10490,8 +10652,9 @@
 											}
 										};
 									});
+									if (!webAudioFrozen) return;
 								} catch (_) {
-									entry.decodeFailed = true;
+									if (!webAudioFrozen) entry.decodeFailed = true;
 								}
 							}
 						}
@@ -10503,7 +10666,12 @@
 						const mimeType = entry.contentType || "audio/mpeg";
 						const blob = new Blob([entry.arrayBuffer], { type: mimeType });
 						const blobUrl = URL.createObjectURL(blob);
+						audioEl._unlockGen = (audioEl._unlockGen || 0) + 1;
+						audioEl._unlockingSilent = false;
+						audioEl._pendingRealPlay = true;
 						audioEl._isActivelyPlaying = true;
+						audioEl.muted = false;
+						audioEl.volume = 1;
 						audioEl.src = blobUrl;
 
 						return await new Promise((resolve, reject) => {
@@ -10512,6 +10680,7 @@
 								if (hasEnded) return;
 								hasEnded = true;
 								clearTimeout(safetyTimer);
+								audioEl._pendingRealPlay = false;
 								audioEl._isActivelyPlaying = false;
 								audioEl.onended = null;
 								audioEl.onerror = null;
@@ -10522,10 +10691,18 @@
 								if (hasEnded) return;
 								hasEnded = true;
 								clearTimeout(safetyTimer);
+								audioEl._pendingRealPlay = false;
 								audioEl._isActivelyPlaying = false;
 								audioEl.onended = null;
 								audioEl.onerror = null;
 								try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+								if (err && err.name === "NotAllowedError") {
+									isMobileAudioUnlocked = false;
+									_needsUserGestureAudioReset = true;
+									if (typeof autoActive !== "undefined" && autoActive) {
+										_pendingAutoResumeOnTap = true;
+									}
+								}
 								reject(err);
 							};
 							const safetyTimer = setTimeout(finish, 15000);
@@ -10549,12 +10726,20 @@
 							};
 						});
 					} catch (e) {
-						console.warn("Server TTS error, attempting Web Speech API fallback:", e);
+						if (e && e.name === "NotAllowedError") {
+							isMobileAudioUnlocked = false;
+							_needsUserGestureAudioReset = true;
+							if (typeof autoActive !== "undefined" && autoActive) {
+								_pendingAutoResumeOnTap = true;
+							}
+							return Promise.reject(e);
+						}
 						if (typeof window !== "undefined" && "speechSynthesis" in window) {
 							try {
 								await new Promise((resolve) => {
 									try {
 										window.speechSynthesis.cancel();
+										window.speechSynthesis.resume();
 										const utterance = new SpeechSynthesisUtterance(text);
 										const lowerVoice = (voice || "").toLowerCase();
 										utterance.lang = lowerVoice.startsWith("km")
@@ -10579,9 +10764,7 @@
 									}
 								});
 								return;
-							} catch (synthErr) {
-								console.warn("Web Speech API fallback failed:", synthErr);
-							}
+							} catch (_) {}
 						}
 						return Promise.reject(e);
 					}
@@ -10612,6 +10795,8 @@
 
 				function speakChineseEdge(e) {
 					if (!e) return;
+					_lastUserSpeechStartTs = Date.now();
+					_pendingAutoResumeOnTap = false;
 					if (typeof unlockMobileAudio === "function") unlockMobileAudio();
 					const t = document.getElementById("zhVoiceSelect").value;
 					const n = document.getElementById("zhRateSlider");
@@ -10638,11 +10823,15 @@
 
 				function speakKhmerEdge(e) {
 					if (!e) return;
+					_lastUserSpeechStartTs = Date.now();
+					_pendingAutoResumeOnTap = false;
 					if (typeof unlockMobileAudio === "function") unlockMobileAudio();
 					enqueueSpeech(e, document.getElementById("kmVoiceSelect").value, getKmRateStr());
 				}
 
 				function speakChineseFromMain() {
+					_lastUserSpeechStartTs = Date.now();
+					_pendingAutoResumeOnTap = false;
 					if (typeof unlockMobileAudio === "function") unlockMobileAudio();
 					const e = document.getElementById("chineseWord");
 					let t = ((e && e.getAttribute("data-plain")) || "").trim();
@@ -10686,6 +10875,8 @@
 				}
 
 				function speakKhmerFromMain() {
+					_lastUserSpeechStartTs = Date.now();
+					_pendingAutoResumeOnTap = false;
 					if (typeof unlockMobileAudio === "function") unlockMobileAudio();
 					const e = document.getElementById("khmerWord");
 					let t = (e ? e.innerText : "").trim();
@@ -13368,7 +13559,15 @@
 			document.addEventListener('visibilitychange', function() {
 				if (!document.hidden && autoActive) {
 					if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
-					setTimeout(() => { if (autoActive) pickRandom(); }, 300);
+					setTimeout(() => {
+						if (!autoActive) return;
+						if (mobileAudioCtx && mobileAudioCtx.state === 'running') {
+							pickRandom();
+						} else {
+							_pendingAutoResumeOnTap = true;
+							pickRandom();
+						}
+					}, 300);
 				}
 			});
 

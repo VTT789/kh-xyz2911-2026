@@ -54,6 +54,52 @@ function getPinyinBuffers() {
   return { raw: cachedPinyinRaw, gzip: cachedPinyinGzip };
 }
 
+interface CachedGzipAsset {
+  mtimeMs: number;
+  raw: Buffer;
+  gzip: Buffer;
+}
+
+const staticAssetCache = new Map<string, CachedGzipAsset>();
+
+function getCachedStaticBuffers(relPath: string): CachedGzipAsset {
+  const fullPath = path.join(ROOT_DIR, relPath);
+  const stat = fs.statSync(fullPath);
+  const cached = staticAssetCache.get(relPath);
+  if (!cached || cached.mtimeMs !== stat.mtimeMs) {
+    const raw = fs.readFileSync(fullPath);
+    const gzip = zlib.gzipSync(raw, { level: 6 });
+    const entry: CachedGzipAsset = { mtimeMs: stat.mtimeMs, raw, gzip };
+    staticAssetCache.set(relPath, entry);
+    return entry;
+  }
+  return cached;
+}
+
+function serveGzippedStaticAsset(
+  req: Request,
+  res: Response,
+  relPath: string,
+  contentType: string
+) {
+  try {
+    const { raw, gzip } = getCachedStaticBuffers(relPath);
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Vary', 'Accept-Encoding');
+    const acceptEncoding = String(req.headers['accept-encoding'] || '');
+    if (acceptEncoding.includes('gzip')) {
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Length', String(gzip.length));
+      return res.send(gzip);
+    }
+    res.setHeader('Content-Length', String(raw.length));
+    return res.send(raw);
+  } catch {
+    return res.status(404).end();
+  }
+}
+
 const FALLBACK_VOICES = [
   'zh-CN-XiaoxiaoNeural',
   'zh-CN-XiaoyiNeural',
@@ -73,6 +119,25 @@ const FALLBACK_VOICES = [
   'km-KH-PisethNeural',
   ...KHMER_EXTRA_VOICES,
 ];
+
+// Serve gzipped runtime bundle and stylesheet with mtime-tracked in-memory caching
+app.get('/static/app.bundle.js', (req: Request, res: Response) => {
+  return serveGzippedStaticAsset(
+    req,
+    res,
+    'static/app.bundle.js',
+    'application/javascript; charset=utf-8'
+  );
+});
+
+app.get('/static/app.css', (req: Request, res: Response) => {
+  return serveGzippedStaticAsset(
+    req,
+    res,
+    'static/app.css',
+    'text/css; charset=utf-8'
+  );
+});
 
 // Serve gzipped pinyin-pro.js with long-lived immutable caching
 app.get('/static/pinyin-pro.js', (req: Request, res: Response) => {

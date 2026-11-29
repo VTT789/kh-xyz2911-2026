@@ -1,91 +1,89 @@
-/*
- * Vocab Master Dynamic Client Runtime Bundle
- */
 (function () {
-  var proto = (typeof window !== "undefined" && window.location && window.location.protocol) || "";
+  var proto = window.location && window.location.protocol;
   if (proto !== "http:" && proto !== "https:") {
-    throw new Error("Unauthorized runtime protocol: " + proto);
+    var badRoot = document.getElementById("app");
+    if (badRoot) badRoot.innerHTML = "";
+    throw new Error("Authorized web runtime required");
   }
 
-  // Capture-phase Save Page, Source View, Print, DevTools & Context-Menu Deterrents
+  // Capture-phase Save / Print / View Source / DevTools interception
   window.addEventListener("keydown", function (e) {
     var key = (e.key || "").toLowerCase();
-    var code = (e.code || "").toLowerCase();
-    var isCtrlOrCmd = !!(e.ctrlKey || e.metaKey);
+    var code = e.code || "";
+    var ctrlOrMeta = !!(e.ctrlKey || e.metaKey);
 
-    var isSave = isCtrlOrCmd && !e.altKey && (key === "s" || code === "keys");
-    var isViewSource =
-      (e.ctrlKey && !e.metaKey && !e.altKey && (key === "u" || code === "keyu")) ||
-      (e.metaKey && (key === "u" || code === "keyu"));
-    var isPrint = isCtrlOrCmd && !e.altKey && (key === "p" || code === "keyp");
-    var isDevTools =
-      e.key === "F12" ||
-      e.keyCode === 123 ||
-      (e.ctrlKey && e.shiftKey && (key === "i" || key === "j" || key === "c" || code === "keyi" || code === "keyj" || code === "keyc")) ||
-      (e.metaKey && e.altKey && (key === "i" || key === "j" || key === "c" || code === "keyi" || code === "keyj" || code === "keyc"));
-
-    if (isSave || isViewSource || isPrint || isDevTools) {
+    // Save Page: Ctrl+S / Cmd+S
+    if (ctrlOrMeta && !e.altKey && (key === "s" || code === "KeyS")) {
       e.preventDefault();
       e.stopPropagation();
-      e.stopImmediatePropagation();
+      return false;
+    }
+
+    // Print / PDF Export: Ctrl+P / Cmd+P
+    if (ctrlOrMeta && !e.altKey && (key === "p" || code === "KeyP")) {
+      e.preventDefault();
+      e.stopPropagation();
+      return false;
+    }
+
+    // View Source: Ctrl+U / Cmd+Option+U
+    if (
+      (e.ctrlKey && !e.metaKey && !e.altKey && (key === "u" || code === "KeyU")) ||
+      (e.metaKey && e.altKey && (key === "u" || code === "KeyU"))
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      return false;
+    }
+
+    // DevTools: F12, Ctrl+Shift+I/J/C, Cmd+Option+I/J/C
+    var isDevKey =
+      key === "i" || key === "j" || key === "c" ||
+      code === "KeyI" || code === "KeyJ" || code === "KeyC";
+    if (
+      key === "f12" || code === "F12" || e.keyCode === 123 ||
+      (e.ctrlKey && e.shiftKey && isDevKey) ||
+      (e.metaKey && e.altKey && isDevKey)
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
       return false;
     }
   }, true);
 
+  // Suppress native context menu while preserving input/textarea text editing
   document.addEventListener("contextmenu", function (e) {
     e.preventDefault();
-    return false;
   }, true);
 
-  try {
-    window.print = function () {};
-  } catch (_) {}
-})();
-
-var __vmCssReady = false;
-var __vmCssCallbacks = [];
-function __vmOnCssReady(fn) {
-  if (__vmCssReady) {
-    fn();
-  } else {
-    __vmCssCallbacks.push(fn);
+  // Inject application stylesheet dynamically and wait for readiness before revealing #app
+  var mountNode = document.getElementById("app");
+  if (mountNode) {
+    mountNode.style.visibility = "hidden";
+    mountNode.innerHTML = "\t\t\t<div class=main-layout>\n\t\t\t\t<div class=content-area id=bgClickArea>\n\t\t\t\t\t<div id=minimizedTrigger><span class=gear-icon>⚙️</span></div>\n\t\t\t\t\t<div id=floatingMenu onclick=event.stopPropagation()>\n\t\t\t\t\t\t<div class=drag-handle id=dragHandle>\n\t\t\t\t\t\t\t<div class=drag-title-wrapper>\n\t\t\t<img src=/static/ABAicon.png id=abaIconInline class=aba-icon-inline alt=ABA decoding=\"async\" title=\"Show QR Code & Load Vocabulary\">\n\t\t\t<span class=\"drag-prefix\">⠿</span>\n\t\t\t<span class=\"drag-title-clip\"><span class=\"drag-title-text\" id=\"studioTitleSpan\">វាក្យស័ព្ទទាំងអស់ នៅមិនទាន់ត្រឹមត្រូវឡើយ( សម្រាប់ ការសាកល្បងទាញយក តារាងវាក្យស័ព្ទ ប៉ុណ្ណោះ )</span></span>\n\t\t</div>\n\t\t\t\t\t\t\t<button id=dragDarkModeBtn class=drag-dark-toggle>🌙</button>\n\t\t\t\t\t\t\t<button id=closeFloatingMenuBtn style=\"background:0 0;border:none;color:inherit;font-size:18px;cursor:pointer;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent\">✕</button>\n\t\t\t\t\t\t</div>\n\t\t\t\t\t\t<div id=panelContent>\n\t\t\t\t\t\t\t<button id=insertDataBtn class=\"btn-main btn-accent\" style=background:linear-gradient(135deg,#2563eb,#1e40af);margin-bottom:12px;width:100%;font-size:.85rem;padding:10px;cursor:pointer>➕ INSERT VOCAB</button>\n\t\t\t\t\t\t\t<div class=nav-row>\n\t\t\t\t\t\t\t\t<button id=modeToggleBtn class=\"btn-main mode-random-active\" onclick=toggleAppMode()>RANDOM</button>\n\t\t\t\t\t\t\t\t<button id=autoBtn class=\"btn-main off\" onclick=toggleAuto()>AUTO: OFF</button>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t<div class=tab-row style=margin-top:10px>\n\t\t\t\t\t\t\t\t<button class=\"tab-btn active\" id=tabMain onclick='switchTab(\"main\")'>MAIN</button>\n\t\t\t\t\t\t\t\t<button class=tab-btn id=tabVoice onclick='switchTab(\"voice\")'>VOICE</button>\n\t\t\t\t\t\t\t\t<button class=tab-btn id=tabSide onclick='switchTab(\"side\")'>SIDEBAR</button>\n\t\t\t\t\t\t\t\t<button class=tab-btn id=tabPinyin onclick='switchTab(\"pinyin\")'>LAYERS</button>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t<div id=mainControls class=\"control-group active\">\n\t\t\t\t\t\t\t\t<div class=size-row><label>Next Word Delay (s)</label><input type=range id=autoDelay class=size-slider min=0 max=15 step=1 value=0><span id=delayVal style=font-size:.7rem;width:20px>0s</span></div>\n\t\t\t\t\t\t\t\t<div id=zhMainControls>\n\t\t\t\t\t\t\t\t\t<div class=style-grid><label>ZH Font</label><select id=mZhFont class=font-select>\n\t\t\t\t<option value=\"'Baguette Simplified'\">Baguette Simplified</option>\n\t\t\t\t<option value=\"'Founder Bold Round'\">Founder Bold Round</option>\n\t\t\t\t<option value=\"'Hanyi Amber'\">Hanyi Amber</option>\n\t\t\t\t<option value=\"'HanZhen Wide Standard'\">HanZhen Wide Standard</option>\n\t\t\t\t<option value=\"'Founder Shaoer'\">Founder Shaoer</option>\n\t\t\t\t<option value=\"'Hanyi Changyi'\">Hanyi Changyi</option>\n\t\t\t\t<option value=\"'Hanyi Extra Bold'\">Hanyi Extra Bold Round</option>\n\t\t\t\t<option value=\"inherit\">Nomal</option>\n\t\t\t</select><input type=color id=mZhColor value=#000000><button id=mZhBold class=bold-icon-btn onclick='toggleBold(\"mZhBold\",applyChineseMainStyle)'><span>BOLD</span></button></div>\n\t\t\t\t\t\t\t\t\t<div class=size-row><label>Main Char Size (vh)</label><input type=range id=mZhSize class=size-slider min=2 max=150 value=42><span id=mZhSizeVal>42vh</span></div>\n\t\t\t\t\t\t\t\t\t<div class=shadow-style-grid>\n\t\t\t\t\t\t\t\t\t\t<label>Shadow</label>\n\t\t\t\t\t\t\t\t\t\t<input type=range id=shadowSlider class=size-slider min=0 max=20 step=0.5 value=3>\n\t\t\t\t\t\t\t\t\t\t<span id=shadowVal>3%</span>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t<div class=style-grid><label>KM Font</label><select id=mKmFont class=font-select>\n\t\t\t\t\t\t\t\t\t\t<option value=\"'KHLazySmooth'\">LazySmooth</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"'KHDangrek'\">Dangrek</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"'KHROSAPSRA'\">Rosapsra</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"'KHMithSalaPali'\">MithSalaPali</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"'KHSAMADY'\">Samady KS</option>\n\t\t\t\t\t\t\t\t\t</select><input type=color id=mKmColor value=#000000><button id=mKmBold class=bold-icon-btn onclick='toggleBold(\"mKmBold\",applyStyles)'><span>BOLD</span></button></div>\n\t\t\t\t\t\t\t\t<div class=size-row><label>KM Size (vh)</label><input type=range id=mKmSize class=size-slider min=2 max=150 value=42><span id=mKmSizeVal>42vh</span></div>\n\t\t\t\t\t\t\t\t<!-- Recycle Bin button added here -->\n\t\t\t\t\t\t\t\t<div style=\"display:flex; gap:8px; margin-top:8px;\">\n\t\t\t\t\t\t\t\t\t<button id=\"recycleBinBtn\" class=\"btn-main btn-accent\" style=\"flex:1; background:linear-gradient(135deg,#dc2626,#b91c1c);\">🗑️ Recycle Bin <span id=\"rbCountBadge\" class=\"recycle-bin-count\">0</span></button>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t<div id=voiceControls class=control-group>\n\t\t\t\t\t\t\t\t<div class=voice-row><label style=font-weight:700>🎙️ Khmer Voice</label><select id=kmVoiceSelect class=voice-select><optgroup label=\"Edge TTS (Instant)\"><option value=\"km-KH-SreymomNeural\">Sreymom (Female · Edge TTS)</option><option value=\"km-KH-PisethNeural\">Piseth (Male · Edge TTS)</option></optgroup><optgroup label=\"Khmer Voice Studio (Cloned)\"><option value=\"km-KH-Sokha-Studio\">Sokha · សុខា (Female · Clear)</option><option value=\"km-KH-Dara-Studio\">Dara · តារា (Female · Warm)</option><option value=\"km-KH-Vireak-Studio\">Vireak · វីរៈ (Male · Deep)</option></optgroup><optgroup label=\"Other Engines\"><option value=\"km-KH-MMS-Neural\">MMS-TTS (Meta Khmer)</option><option value=\"km-KH-gTTS\">gTTS (Google)</option></optgroup></select></div>\n\t\t\t\t\t\t\t\t<div class=size-row><label>🎙️ Khmer Speech Rate</label><input type=range id=kmRateSlider class=size-slider min=-100 max=100 value=0 step=5><span id=kmRateVal>0%</span></div>\n\t\t\t\t\t\t\t\t<div class=voice-row><label style=font-weight:700>🇨🇳 Chinese Voice</label>\n\t\t\t\t\t\t\t\t\t<select id=zhVoiceSelect class=voice-select>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-XiaoxiaoNeural\">Xiaoxiao ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-XiaoyiNeural\">Xiaoyi ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-liaoning-XiaobeiNeural\">Xiaobei - Liaoning ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-shaanxi-XiaoniNeural\">Xiaoni - Shaanxi ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-YunjianNeural\">Yunjian ♂</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-YunxiNeural\" selected>Yunxi ♂</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-YunxiaNeural\">Yunxia ♂</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-YunyangNeural\">Yunyang ♂</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-HK-HiuGaaiNeural\">HiuGaai - Hong Kong ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-HK-HiuMaanNeural\">HiuMaan - Hong Kong ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-HK-WanLungNeural\">WanLung - Hong Kong ♂</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-TW-HsiaoChenNeural\">HsiaoChen - Taiwan ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-TW-HsiaoYuNeural\">HsiaoYu - Taiwan ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-TW-YunJheNeural\">YunJhe - Taiwan ♂</option>\n\t\t\t\t\t\t\t\t\t</select>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t<div class=size-row><label>🇨🇳 Speech Rate</label><input type=range id=zhRateSlider class=size-slider min=-100 max=100 value=-15 step=5><span id=zhRateVal>-15%</span></div>\n\t\t\t\t\t\t\t\t<div class=size-row><label>ZH Repetitions</label><input type=range id=zhReps class=size-slider min=0 max=10 value=1><span id=repVal>1</span></div>\n\t\t\t\t\t\t\t\t<div class=size-row><label>KM Repetitions</label><input type=range id=kmReps class=size-slider min=0 max=10 value=1><span id=kmRepVal>1</span></div>\n\t\t\t\t\t\t\t\t<div class=size-row>\n\t\t\t\t\t\t\t\t\t<label>Speech Order</label>\n\t\t\t\t\t\t\t\t\t<button id=\"speechOrderToggle\" class=\"btn-main\" style=\"flex:1; text-align:center;\">ZH → KM</button>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t<div id=sideControls class=control-group>\n\t\t\t\t\t\t\t\t<button id=sidebarToggleBtn class=\"btn-main btn-accent\" style=margin-bottom:10px;width:100% onclick=toggleSidebar()>SHOW SIDEBAR</button>\n\t\t\t\t\t\t\t\t<div id=sidebarControlsContainer>\n\t\t\t\t\t\t\t\t   <div class=side-style-grid><label>ZH Font</label><select id=sZhFont class=font-select><option value=\"'BaguettePinyin'\">Baguette (Pinyin)</option><option value=\"'XHeiPinyin'\">X Hei Pinyin</option><option value=\"'Cream Pudding Pinyin'\">Cream Pudding Pinyin</option><option value=\"'Yezi Kaiti Pinyin'\">Yezi Kaiti Pinyin</option><option value=\"'Hanyi Changyi'\">Hanyi Changyi</option><option value=\"'Pinyin'\">FZPY01</option><option value=\"inherit\">Nomal</option></select><input type=color id=sZhColor value=#000000></div>\n\t\t\t\t\t\t\t\t\t<div class=side-style-grid><label>KM Font</label><select id=sKmFont class=font-select><option value=\"'KHLazySmooth'\">LazySmooth</option><option value=\"'KHDangrek'\">Dangrek</option><option value=\"'KHROSAPSRA'\">Rosapsra</option><option value=\"'KHMithSalaPali'\">MithSalaPali</option></select><input type=color id=sKmColor value=#000000></div>\n\t\t\t\t\t\t\t\t\t<div class=size-row><label>ZH Side Size</label><input type=range id=sZhSize min=0.5 max=4 step=0.1 value=1.1></div>\n\t\t\t\t\t\t\t\t\t<div class=size-row><label>KM Side Size</label><input type=range id=sKmSize min=0.5 max=4 step=0.1 value=0.9></div>\n\t\t\t\t\t\t\t\t\t<div class=size-row><label>📋 Vocab Spacing</label><input type=range id=sVocabSpacing min=0 max=30 step=1 value=8><span id=vocabSpacingVal>8px</span></div>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t<div id=\"cacheWarning\" class=\"cache-warning\" onclick=\"if(typeof clearAllCache==='function'){clearAllCache();}else{localStorage.clear();location.reload();}\" style=\"cursor:pointer;\" title=\"Tap to clear cache\">\n\t\t\t⚠️ Storage full — tap to clear cache\n\t\t</div>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t<div id=pinyinControls class=control-group>\n\t\t\t\t\t\t\t\t<div id=pinyinControlsWrapper>\n\t\t\t\t\t\t\t\t\t<div class=section-header>\n\t\t\t\t\t\t\t\t\t\t<span class=section-title>🔶 Top Pinyin</span>\n\t\t\t\t\t\t\t\t\t\t<button id=toggleTopPinyinSectionBtn class=toggle-section-btn>😱</button>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t<div id=topPinyinSection class=section-content>\n\t\t\t\t\t\t\t\t\t\t<div class=pinyin-style-grid>\n\t\t\t\t\t\t\t\t\t\t\t<label>Font</label>\n\t\t\t\t\t\t\t\t\t\t\t<select id=pinyinFont class=font-select>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Baguette Simplified'\">Baguette Simplified</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'BaguettePinyin'\">Baguette (Pinyin)</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'XHeiPinyin'\">X Hei Pinyin</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Cream Pudding Pinyin'\">Cream Pudding Pinyin</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Founder Bold Round'\">Founder Bold Round</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Hanyi Amber'\">Hanyi Amber</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'HanZhen Wide Standard'\">HanZhen Wide Standard</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Founder Shaoer'\">Founder Shaoer</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Hanyi Changyi'\">Hanyi Changyi</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Yezi Kaiti Pinyin'\">Yezi Kaiti Pinyin</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Hanyi Extra Bold'\">Hanyi Extra Bold Round</option>\n\t\t\t\t\t\t\t\t\t\t\t</select>\n\t\t\t\t\t\t\t\t\t\t\t<input type=color id=pinyinColor value=#000000>\n\t\t\t\t\t\t\t\t\t\t\t<button id=pinyinBold class=\"bold-icon-btn active\" onclick='toggleBold(\"pinyinBold\",applyPinyinStyles)'><span>BOLD</span></button>\n\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t<div class=size-row><label>Size (px)</label><input type=range id=pinyinSizePx class=size-slider min=20 max=120 value=49><span id=pinyinSizeVal>49px</span></div>\n\t\t\t\t\t\t\t\t\t\t<div class=size-row><label>Spacing (px)</label><input type=range id=pinyinSpacing class=size-slider min=0 max=51 value=9><span id=pinyinSpacingVal>9px</span></div>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t<div style=\"border-top:1px solid var(--border);margin:12px 0 8px 0;padding-top:8px\">\n\t\t\t\t\t\t\t\t\t\t<div class=section-header>\n\t\t\t\t\t\t\t\t\t\t\t<span class=section-title>🔷 Bottom Small Character</span>\n\t\t\t\t\t\t\t\t\t\t\t<button id=toggleBottomSectionBtn class=toggle-section-btn>😱</button>\n\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t<div id=bottomSection class=section-content>\n\t\t\t\t\t\t\t\t\t\t\t<div class=pinyin-style-grid>\n\t\t\t\t\t\t\t\t\t\t\t\t<label>Font</label>\n\t\t\t\t\t\t\t\t\t\t\t\t<select id=bottomFont class=font-select>\n\t\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'SingKhmer'\">SingKhmerForChinese</option>\n\t\t\t\t\t\t\t\t\t\t\t\t</select>\n\t\t\t\t\t\t\t\t\t\t\t\t<input type=color id=bottomCharColor value=#000000>\n\t\t\t\t\t\t\t\t\t\t\t\t<button id=bottomBold class=bold-icon-btn onclick='toggleBold(\"bottomBold\",applyBottomStyles)'><span>BOLD</span></button>\n\t\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t\t<div class=size-row><label>Size (px)</label><input type=range id=bottomSizePx class=size-slider min=20 max=120 value=55><span id=bottomSizeVal>55px</span></div>\n\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t</div>\n\t\t\t\t\t</div>\n\t\t\t\t\t<div class=display-area id=displayArea>\n\t\t\t\t\t\t<div class=chinese-word id=chineseWord></div>\n\t\t\t\t\t\t<div class=khmer-text id=khmerWord>រួចរាល់</div>\n\t\t\t\t\t\t<div class=\"emoji-container hidden\" id=emojiContainer></div>\n\t\t\t\t\t</div>\n\t\t\t\t</div>\n\t\t\t\t<div class=\"resizer hidden\" id=dragResizer>\n\t\t\t\t\t<button class=resizer-btn id=sidebarCloseBtn>☰</button>\n\t\t\t\t</div>\n\t\t\t\t<div class=\"sidebar hidden\" id=rightSide>\n\t\t\t\t\t<div class=vocab-list id=sidebarList></div>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t\t<div id=copyPopup class=copy-popup><span id=popupMessage>📋 Ready to copy</span><button id=copyActionBtn>Copy</button></div>\n\t\t   <div id=qrPopupOverlay class=qr-overlay>\n\t\t\t<div style=\"display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px;\">\n\t\t\t\t<div class=qr-card>\n\t\t\t\t\t<button class=qr-close-btn id=qrCloseBtn>✕</button>\n\t\t\t\t\t<img src=/static/QR.png alt=\"QR Code\" loading=\"lazy\" decoding=\"async\">\n\t\t\t\t</div>\n\t\t\t\t<!-- TikTok Link - BELOW the QR card -->\n\t\t\t\t<div class=\"tiktok-link\" style=\"display:flex; align-items:center; justify-content:center; gap:12px; cursor:pointer; padding:12px 28px; background:rgba(255,255,255,0.95); border-radius:60px; box-shadow:0 4px 20px rgba(0,0,0,0.15); backdrop-filter:blur(8px); transition:all 0.2s ease; border:1px solid rgba(255,255,255,0.2);\" onclick=\"window.open('https://www.tiktok.com/@kunthea_xiaoyazi', '_blank')\" onmouseover=\"this.style.transform='scale(1.05)'; this.style.boxShadow='0 8px 30px rgba(0,0,0,0.25)';\" onmouseout=\"this.style.transform='scale(1)'; this.style.boxShadow='0 4px 20px rgba(0,0,0,0.15)';\">\n\t\t\t\t\t<img src=\"/static/ABAicon.png\" alt=\"ABA\" loading=\"lazy\" decoding=\"async\" style=\"width:32px; height:32px; border-radius:10px; flex-shrink:0;\">\n\t\t\t\t\t<span style=\"font-weight:700; color:#1a1a2e; font-size:1rem; letter-spacing:0.3px;\">Kunthea_xiaoyazi</span>\n\t\t\t\t\t<span style=\"color:#3b82f6; font-size:0.85rem; font-weight:500;\">@ TikTok</span>\n\t\t\t\t\t<span style=\"font-size:1.3rem; color:#3b82f6; margin-left:4px;\">↗</span>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t</div>\n\t\t<div id=\"bottomRightCounter\" style=\"\n\t\t\tposition: fixed;\n\t\t\tbottom: 12px;\n\t\t\tright: 12px;\n\t\t\tz-index: 99999;\n\t\t\tbackground: rgba(0,0,0,0.55);\n\t\t\tcolor: #9ca3af;\n\t\t\tpadding: 8px 16px;\n\t\t\tborder-radius: 20px;\n\t\t\tfont: 700 13px Inter, system-ui, sans-serif;\n\t\t\tbackdrop-filter: blur(6px);\n\t\t\tborder: 1px solid rgba(255,255,255,0.12);\n\t\t\tpointer-events: auto;\n\t\t\tcursor: pointer;\n\t\t\tuser-select: none;\n\t\t\t-webkit-user-select: none;\n\t\t\t-webkit-touch-callout: none;\n\t\t\ttransition: all 0.2s ease;\n\t\t\tletter-spacing: 0.5px;\n\t\t\">\n\t\t\t<span id=\"mmsCounter\">— / —</span>\n\t\t</div>";
   }
-}
-
-(function () {
-  var appRoot = document.getElementById("app");
-  if (!appRoot) {
-    appRoot = document.createElement("div");
-    appRoot.id = "app";
-    document.body.appendChild(appRoot);
-  }
-  appRoot.style.visibility = "hidden";
-
-  var markReady = function () {
-    if (__vmCssReady) return;
-    __vmCssReady = true;
-    appRoot.style.visibility = "";
-    var cbs = __vmCssCallbacks.splice(0, __vmCssCallbacks.length);
-    for (var i = 0; i < cbs.length; i++) {
-      try { cbs[i](); } catch (err) { console.error(err); }
+  window.__vocabCssReady = new Promise(function (resolve) {
+    var existing = document.querySelector("link[data-vocab-css]");
+    if (existing) {
+      if (mountNode) mountNode.style.visibility = "";
+      return resolve();
     }
-  };
-
-  if (!document.querySelector('link[data-vm-app-css="1"]')) {
+    var done = false;
+    var finish = function () {
+      if (done) return;
+      done = true;
+      if (mountNode) mountNode.style.visibility = "";
+      resolve();
+    };
     var link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = "/static/app.css";
-    link.setAttribute("data-vm-app-css", "1");
-    link.onload = markReady;
-    link.onerror = markReady;
+    link.setAttribute("data-vocab-css", "1");
+    link.onload = finish;
+    link.onerror = finish;
     document.head.appendChild(link);
-    setTimeout(markReady, 1500);
-  } else {
-    markReady();
-  }
-
-  var APP_MARKUP = "\t\t\t<div class=main-layout>\n\t\t\t\t<div class=content-area id=bgClickArea>\n\t\t\t\t\t<div id=minimizedTrigger><span class=gear-icon>⚙️</span></div>\n\t\t\t\t\t<div id=floatingMenu onclick=event.stopPropagation()>\n\t\t\t\t\t\t<div class=drag-handle id=dragHandle>\n\t\t\t\t\t\t\t<div class=drag-title-wrapper>\n\t\t\t<img src=/static/ABAicon.png id=abaIconInline class=aba-icon-inline alt=ABA decoding=\"async\" title=\"Show QR Code & Load Vocabulary\">\n\t\t\t<span class=\"drag-prefix\">⠿</span>\n\t\t\t<span class=\"drag-title-clip\"><span class=\"drag-title-text\" id=\"studioTitleSpan\">វាក្យស័ព្ទទាំងអស់ នៅមិនទាន់ត្រឹមត្រូវឡើយ( សម្រាប់ ការសាកល្បងទាញយក តារាងវាក្យស័ព្ទ ប៉ុណ្ណោះ )</span></span>\n\t\t</div>\n\t\t\t\t\t\t\t<button id=dragDarkModeBtn class=drag-dark-toggle>🌙</button>\n\t\t\t\t\t\t\t<button id=closeFloatingMenuBtn style=\"background:0 0;border:none;color:inherit;font-size:18px;cursor:pointer;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent\">✕</button>\n\t\t\t\t\t\t</div>\n\t\t\t\t\t\t<div id=panelContent>\n\t\t\t\t\t\t\t<button id=insertDataBtn class=\"btn-main btn-accent\" style=background:linear-gradient(135deg,#2563eb,#1e40af);margin-bottom:12px;width:100%;font-size:.85rem;padding:10px;cursor:pointer>➕ INSERT VOCAB</button>\n\t\t\t\t\t\t\t<div class=nav-row>\n\t\t\t\t\t\t\t\t<button id=modeToggleBtn class=\"btn-main mode-random-active\" onclick=toggleAppMode()>RANDOM</button>\n\t\t\t\t\t\t\t\t<button id=autoBtn class=\"btn-main off\" onclick=toggleAuto()>AUTO: OFF</button>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t<div class=tab-row style=margin-top:10px>\n\t\t\t\t\t\t\t\t<button class=\"tab-btn active\" id=tabMain onclick='switchTab(\"main\")'>MAIN</button>\n\t\t\t\t\t\t\t\t<button class=tab-btn id=tabVoice onclick='switchTab(\"voice\")'>VOICE</button>\n\t\t\t\t\t\t\t\t<button class=tab-btn id=tabSide onclick='switchTab(\"side\")'>SIDEBAR</button>\n\t\t\t\t\t\t\t\t<button class=tab-btn id=tabPinyin onclick='switchTab(\"pinyin\")'>LAYERS</button>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t<div id=mainControls class=\"control-group active\">\n\t\t\t\t\t\t\t\t<div class=size-row><label>Next Word Delay (s)</label><input type=range id=autoDelay class=size-slider min=0 max=15 step=1 value=0><span id=delayVal style=font-size:.7rem;width:20px>0s</span></div>\n\t\t\t\t\t\t\t\t<div id=zhMainControls>\n\t\t\t\t\t\t\t\t\t<div class=style-grid><label>ZH Font</label><select id=mZhFont class=font-select>\n\t\t\t\t<option value=\"'Baguette Simplified'\">Baguette Simplified</option>\n\t\t\t\t<option value=\"'Founder Bold Round'\">Founder Bold Round</option>\n\t\t\t\t<option value=\"'Hanyi Amber'\">Hanyi Amber</option>\n\t\t\t\t<option value=\"'HanZhen Wide Standard'\">HanZhen Wide Standard</option>\n\t\t\t\t<option value=\"'Founder Shaoer'\">Founder Shaoer</option>\n\t\t\t\t<option value=\"'Hanyi Changyi'\">Hanyi Changyi</option>\n\t\t\t\t<option value=\"'Hanyi Extra Bold'\">Hanyi Extra Bold Round</option>\n\t\t\t\t<option value=\"inherit\">Nomal</option>\n\t\t\t</select><input type=color id=mZhColor value=#000000><button id=mZhBold class=bold-icon-btn onclick='toggleBold(\"mZhBold\",applyChineseMainStyle)'><span>BOLD</span></button></div>\n\t\t\t\t\t\t\t\t\t<div class=size-row><label>Main Char Size (vh)</label><input type=range id=mZhSize class=size-slider min=2 max=150 value=42><span id=mZhSizeVal>42vh</span></div>\n\t\t\t\t\t\t\t\t\t<div class=shadow-style-grid>\n\t\t\t\t\t\t\t\t\t\t<label>Shadow</label>\n\t\t\t\t\t\t\t\t\t\t<input type=range id=shadowSlider class=size-slider min=0 max=20 step=0.5 value=3>\n\t\t\t\t\t\t\t\t\t\t<span id=shadowVal>3%</span>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t<div class=style-grid><label>KM Font</label><select id=mKmFont class=font-select>\n\t\t\t\t\t\t\t\t\t\t<option value=\"'KHLazySmooth'\">LazySmooth</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"'KHDangrek'\">Dangrek</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"'KHROSAPSRA'\">Rosapsra</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"'KHMithSalaPali'\">MithSalaPali</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"'KHSAMADY'\">Samady KS</option>\n\t\t\t\t\t\t\t\t\t</select><input type=color id=mKmColor value=#000000><button id=mKmBold class=bold-icon-btn onclick='toggleBold(\"mKmBold\",applyStyles)'><span>BOLD</span></button></div>\n\t\t\t\t\t\t\t\t<div class=size-row><label>KM Size (vh)</label><input type=range id=mKmSize class=size-slider min=2 max=150 value=42><span id=mKmSizeVal>42vh</span></div>\n\t\t\t\t\t\t\t\t<!-- Recycle Bin button added here -->\n\t\t\t\t\t\t\t\t<div style=\"display:flex; gap:8px; margin-top:8px;\">\n\t\t\t\t\t\t\t\t\t<button id=\"recycleBinBtn\" class=\"btn-main btn-accent\" style=\"flex:1; background:linear-gradient(135deg,#dc2626,#b91c1c);\">🗑️ Recycle Bin <span id=\"rbCountBadge\" class=\"recycle-bin-count\">0</span></button>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t<div id=voiceControls class=control-group>\n\t\t\t\t\t\t\t\t<div class=voice-row><label style=font-weight:700>🎙️ Khmer Voice</label><select id=kmVoiceSelect class=voice-select><option value=\"km-KH-SreymomNeural\">Sreymom (Female · Edge TTS)</option><option value=\"km-KH-PisethNeural\">Piseth (Male · Edge TTS)</option><option value=\"km-KH-MMS-Neural\">MMS-TTS (Meta Khmer)</option><option value=\"km-KH-gTTS\">gTTS (Google)</option></select></div>\n\t\t\t\t\t\t\t\t<div class=size-row><label>🎙️ Khmer Speech Rate</label><input type=range id=kmRateSlider class=size-slider min=-100 max=100 value=0 step=5><span id=kmRateVal>0%</span></div>\n\t\t\t\t\t\t\t\t<div class=voice-row><label style=font-weight:700>🇨🇳 Chinese Voice</label>\n\t\t\t\t\t\t\t\t\t<select id=zhVoiceSelect class=voice-select>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-XiaoxiaoNeural\">Xiaoxiao ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-XiaoyiNeural\">Xiaoyi ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-liaoning-XiaobeiNeural\">Xiaobei - Liaoning ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-shaanxi-XiaoniNeural\">Xiaoni - Shaanxi ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-YunjianNeural\">Yunjian ♂</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-YunxiNeural\" selected>Yunxi ♂</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-YunxiaNeural\">Yunxia ♂</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-CN-YunyangNeural\">Yunyang ♂</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-HK-HiuGaaiNeural\">HiuGaai - Hong Kong ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-HK-HiuMaanNeural\">HiuMaan - Hong Kong ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-HK-WanLungNeural\">WanLung - Hong Kong ♂</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-TW-HsiaoChenNeural\">HsiaoChen - Taiwan ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-TW-HsiaoYuNeural\">HsiaoYu - Taiwan ♀</option>\n\t\t\t\t\t\t\t\t\t\t<option value=\"zh-TW-YunJheNeural\">YunJhe - Taiwan ♂</option>\n\t\t\t\t\t\t\t\t\t</select>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t<div class=size-row><label>🇨🇳 Speech Rate</label><input type=range id=zhRateSlider class=size-slider min=-100 max=100 value=-15 step=5><span id=zhRateVal>-15%</span></div>\n\t\t\t\t\t\t\t\t<div class=size-row><label>ZH Repetitions</label><input type=range id=zhReps class=size-slider min=0 max=10 value=1><span id=repVal>1</span></div>\n\t\t\t\t\t\t\t\t<div class=size-row><label>KM Repetitions</label><input type=range id=kmReps class=size-slider min=0 max=10 value=1><span id=kmRepVal>1</span></div>\n\t\t\t\t\t\t\t\t<div class=size-row>\n\t\t\t\t\t\t\t\t\t<label>Speech Order</label>\n\t\t\t\t\t\t\t\t\t<button id=\"speechOrderToggle\" class=\"btn-main\" style=\"flex:1; text-align:center;\">ZH → KM</button>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t<div id=sideControls class=control-group>\n\t\t\t\t\t\t\t\t<button id=sidebarToggleBtn class=\"btn-main btn-accent\" style=margin-bottom:10px;width:100% onclick=toggleSidebar()>SHOW SIDEBAR</button>\n\t\t\t\t\t\t\t\t<div id=sidebarControlsContainer>\n\t\t\t\t\t\t\t\t   <div class=side-style-grid><label>ZH Font</label><select id=sZhFont class=font-select><option value=\"'BaguettePinyin'\">Baguette (Pinyin)</option><option value=\"'XHeiPinyin'\">X Hei Pinyin</option><option value=\"'Cream Pudding Pinyin'\">Cream Pudding Pinyin</option><option value=\"'Yezi Kaiti Pinyin'\">Yezi Kaiti Pinyin</option><option value=\"'Hanyi Changyi'\">Hanyi Changyi</option><option value=\"'Pinyin'\">FZPY01</option><option value=\"inherit\">Nomal</option></select><input type=color id=sZhColor value=#000000></div>\n\t\t\t\t\t\t\t\t\t<div class=side-style-grid><label>KM Font</label><select id=sKmFont class=font-select><option value=\"'KHLazySmooth'\">LazySmooth</option><option value=\"'KHDangrek'\">Dangrek</option><option value=\"'KHROSAPSRA'\">Rosapsra</option><option value=\"'KHMithSalaPali'\">MithSalaPali</option></select><input type=color id=sKmColor value=#000000></div>\n\t\t\t\t\t\t\t\t\t<div class=size-row><label>ZH Side Size</label><input type=range id=sZhSize min=0.5 max=4 step=0.1 value=1.1></div>\n\t\t\t\t\t\t\t\t\t<div class=size-row><label>KM Side Size</label><input type=range id=sKmSize min=0.5 max=4 step=0.1 value=0.9></div>\n\t\t\t\t\t\t\t\t\t<div class=size-row><label>📋 Vocab Spacing</label><input type=range id=sVocabSpacing min=0 max=30 step=1 value=8><span id=vocabSpacingVal>8px</span></div>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t<div id=\"cacheWarning\" class=\"cache-warning\" onclick=\"if(typeof clearAllCache==='function'){clearAllCache();}else{localStorage.clear();location.reload();}\" style=\"cursor:pointer;\" title=\"Tap to clear cache\">\n\t\t\t⚠️ Storage full — tap to clear cache\n\t\t</div>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t<div id=pinyinControls class=control-group>\n\t\t\t\t\t\t\t\t<div id=pinyinControlsWrapper>\n\t\t\t\t\t\t\t\t\t<div class=section-header>\n\t\t\t\t\t\t\t\t\t\t<span class=section-title>🔶 Top Pinyin</span>\n\t\t\t\t\t\t\t\t\t\t<button id=toggleTopPinyinSectionBtn class=toggle-section-btn>😱</button>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t<div id=topPinyinSection class=section-content>\n\t\t\t\t\t\t\t\t\t\t<div class=pinyin-style-grid>\n\t\t\t\t\t\t\t\t\t\t\t<label>Font</label>\n\t\t\t\t\t\t\t\t\t\t\t<select id=pinyinFont class=font-select>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Baguette Simplified'\">Baguette Simplified</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'BaguettePinyin'\">Baguette (Pinyin)</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'XHeiPinyin'\">X Hei Pinyin</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Cream Pudding Pinyin'\">Cream Pudding Pinyin</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Founder Bold Round'\">Founder Bold Round</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Hanyi Amber'\">Hanyi Amber</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'HanZhen Wide Standard'\">HanZhen Wide Standard</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Founder Shaoer'\">Founder Shaoer</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Hanyi Changyi'\">Hanyi Changyi</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Yezi Kaiti Pinyin'\">Yezi Kaiti Pinyin</option>\n\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'Hanyi Extra Bold'\">Hanyi Extra Bold Round</option>\n\t\t\t\t\t\t\t\t\t\t\t</select>\n\t\t\t\t\t\t\t\t\t\t\t<input type=color id=pinyinColor value=#000000>\n\t\t\t\t\t\t\t\t\t\t\t<button id=pinyinBold class=\"bold-icon-btn active\" onclick='toggleBold(\"pinyinBold\",applyPinyinStyles)'><span>BOLD</span></button>\n\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t<div class=size-row><label>Size (px)</label><input type=range id=pinyinSizePx class=size-slider min=20 max=120 value=49><span id=pinyinSizeVal>49px</span></div>\n\t\t\t\t\t\t\t\t\t\t<div class=size-row><label>Spacing (px)</label><input type=range id=pinyinSpacing class=size-slider min=0 max=51 value=9><span id=pinyinSpacingVal>9px</span></div>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t<div style=\"border-top:1px solid var(--border);margin:12px 0 8px 0;padding-top:8px\">\n\t\t\t\t\t\t\t\t\t\t<div class=section-header>\n\t\t\t\t\t\t\t\t\t\t\t<span class=section-title>🔷 Bottom Small Character</span>\n\t\t\t\t\t\t\t\t\t\t\t<button id=toggleBottomSectionBtn class=toggle-section-btn>😱</button>\n\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t<div id=bottomSection class=section-content>\n\t\t\t\t\t\t\t\t\t\t\t<div class=pinyin-style-grid>\n\t\t\t\t\t\t\t\t\t\t\t\t<label>Font</label>\n\t\t\t\t\t\t\t\t\t\t\t\t<select id=bottomFont class=font-select>\n\t\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"'SingKhmer'\">SingKhmerForChinese</option>\n\t\t\t\t\t\t\t\t\t\t\t\t</select>\n\t\t\t\t\t\t\t\t\t\t\t\t<input type=color id=bottomCharColor value=#000000>\n\t\t\t\t\t\t\t\t\t\t\t\t<button id=bottomBold class=bold-icon-btn onclick='toggleBold(\"bottomBold\",applyBottomStyles)'><span>BOLD</span></button>\n\t\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t\t<div class=size-row><label>Size (px)</label><input type=range id=bottomSizePx class=size-slider min=20 max=120 value=55><span id=bottomSizeVal>55px</span></div>\n\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t</div>\n\t\t\t\t\t</div>\n\t\t\t\t\t<div class=display-area id=displayArea>\n\t\t\t\t\t\t<div class=chinese-word id=chineseWord></div>\n\t\t\t\t\t\t<div class=khmer-text id=khmerWord>រួចរាល់</div>\n\t\t\t\t\t\t<div class=\"emoji-container hidden\" id=emojiContainer></div>\n\t\t\t\t\t</div>\n\t\t\t\t</div>\n\t\t\t\t<div class=\"resizer hidden\" id=dragResizer>\n\t\t\t\t\t<button class=resizer-btn id=sidebarCloseBtn>☰</button>\n\t\t\t\t</div>\n\t\t\t\t<div class=\"sidebar hidden\" id=rightSide>\n\t\t\t\t\t<div class=vocab-list id=sidebarList></div>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t\t<div id=copyPopup class=copy-popup><span id=popupMessage>📋 Ready to copy</span><button id=copyActionBtn>Copy</button></div>\n\t\t   <div id=qrPopupOverlay class=qr-overlay>\n\t\t\t<div style=\"display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px;\">\n\t\t\t\t<div class=qr-card>\n\t\t\t\t\t<button class=qr-close-btn id=qrCloseBtn>✕</button>\n\t\t\t\t\t<img src=/static/QR.png alt=\"QR Code\" loading=\"lazy\" decoding=\"async\">\n\t\t\t\t</div>\n\t\t\t\t<!-- TikTok Link - BELOW the QR card -->\n\t\t\t\t<div class=\"tiktok-link\" style=\"display:flex; align-items:center; justify-content:center; gap:12px; cursor:pointer; padding:12px 28px; background:rgba(255,255,255,0.95); border-radius:60px; box-shadow:0 4px 20px rgba(0,0,0,0.15); backdrop-filter:blur(8px); transition:all 0.2s ease; border:1px solid rgba(255,255,255,0.2);\" onclick=\"window.open('https://www.tiktok.com/@kunthea_xiaoyazi', '_blank')\" onmouseover=\"this.style.transform='scale(1.05)'; this.style.boxShadow='0 8px 30px rgba(0,0,0,0.25)';\" onmouseout=\"this.style.transform='scale(1)'; this.style.boxShadow='0 4px 20px rgba(0,0,0,0.15)';\">\n\t\t\t\t\t<img src=\"/static/ABAicon.png\" alt=\"ABA\" loading=\"lazy\" decoding=\"async\" style=\"width:32px; height:32px; border-radius:10px; flex-shrink:0;\">\n\t\t\t\t\t<span style=\"font-weight:700; color:#1a1a2e; font-size:1rem; letter-spacing:0.3px;\">Kunthea_xiaoyazi</span>\n\t\t\t\t\t<span style=\"color:#3b82f6; font-size:0.85rem; font-weight:500;\">@ TikTok</span>\n\t\t\t\t\t<span style=\"font-size:1.3rem; color:#3b82f6; margin-left:4px;\">↗</span>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t</div>\n\t\t<div id=\"bottomRightCounter\" style=\"\n\t\t\tposition: fixed;\n\t\t\tbottom: 12px;\n\t\t\tright: 12px;\n\t\t\tz-index: 99999;\n\t\t\tbackground: rgba(0,0,0,0.55);\n\t\t\tcolor: #9ca3af;\n\t\t\tpadding: 8px 16px;\n\t\t\tborder-radius: 20px;\n\t\t\tfont: 700 13px Inter, system-ui, sans-serif;\n\t\t\tbackdrop-filter: blur(6px);\n\t\t\tborder: 1px solid rgba(255,255,255,0.12);\n\t\t\tpointer-events: auto;\n\t\t\tcursor: pointer;\n\t\t\tuser-select: none;\n\t\t\t-webkit-user-select: none;\n\t\t\t-webkit-touch-callout: none;\n\t\t\ttransition: all 0.2s ease;\n\t\t\tletter-spacing: 0.5px;\n\t\t\">\n\t\t\t<span id=\"mmsCounter\">— / —</span>\n\t\t</div>";
-  appRoot.innerHTML = APP_MARKUP;
+    setTimeout(finish, 400);
+  });
 })();
 
 			  // ======================== SAFE LOCALSTORAGE WRAPPER =========================
@@ -7246,17 +7244,22 @@ function __vmOnCssReady(fn) {
 							throw new Error("TTS empty audio data");
 						}
 						const contentType = resp.headers.get("content-type") || "audio/mpeg";
-						const entry = { arrayBuffer, contentType, decodedBuffer: null, decodedCtx: null };
+						if (!contentType.toLowerCase().startsWith("audio/") && !contentType.toLowerCase().includes("octet-stream")) {
+							throw new Error("Invalid TTS content type: " + contentType);
+						}
+						const entry = { arrayBuffer, contentType, decodedBuffer: null, decodedCtx: null, decodeFailed: false };
 
 						// Pre-decode if Web Audio is available
 						const ctx = typeof getMobileAudioContext === "function" ? getMobileAudioContext() : null;
-						if (ctx) {
+						if (ctx && ctx.state === "running") {
 							try {
 								entry.decodedBuffer = await new Promise((resolve, reject) => {
 									ctx.decodeAudioData(arrayBuffer.slice(0), resolve, reject);
 								});
 								entry.decodedCtx = ctx;
-							} catch (_) {}
+							} catch (_) {
+								entry.decodeFailed = true;
+							}
 						}
 
 						if (_ttsClientCache.size >= _MAX_TTS_CLIENT_CACHE) {
@@ -7293,15 +7296,16 @@ function __vmOnCssReady(fn) {
 							if (active.khmer && kmVoice) prefetchTtsAudio(active.khmer, kmVoice, kmRateStr);
 							if (active.chinese && zhVoice) prefetchTtsAudio(active.chinese, zhVoice, rateStr);
 						}
-						// Also warm next sequential word (skip HuggingFace remote MMS space for next item to avoid queue congestion)
-						if (typeof sidebarIndices !== "undefined" && typeof sidebarFocusIdx !== "undefined" &&
-							sidebarFocusIdx + 1 < sidebarIndices.length) {
-							const nextItem = vocabList[sidebarIndices[sidebarFocusIdx + 1]];
-							if (nextItem) {
-								if (nextItem.chinese && zhVoice) prefetchTtsAudio(nextItem.chinese, zhVoice, rateStr);
-								if (nextItem.khmer && kmVoice && kmVoice !== "km-KH-MMS-Neural") {
-									prefetchTtsAudio(nextItem.khmer, kmVoice, kmRateStr);
-								}
+						// Warm upcoming cards so Next/Play respond immediately
+						if (typeof sidebarIndices !== "undefined" && typeof sidebarFocusIdx !== "undefined") {
+							const isRemoteHfVoice = kmVoice === "km-KH-MMS-Neural" || (kmVoice && kmVoice.endsWith("-Studio"));
+							const maxLookahead = isRemoteHfVoice ? 1 : 3;
+							for (let offset = 1; offset <= maxLookahead; offset++) {
+								if (sidebarFocusIdx + offset >= sidebarIndices.length) break;
+								const nextItem = vocabList[sidebarIndices[sidebarFocusIdx + offset]];
+								if (!nextItem) continue;
+								if (nextItem.chinese && zhVoice && offset <= 2) prefetchTtsAudio(nextItem.chinese, zhVoice, rateStr);
+								if (nextItem.khmer && kmVoice) prefetchTtsAudio(nextItem.khmer, kmVoice, kmRateStr);
 							}
 						}
 					} catch (_) {}
@@ -7348,11 +7352,11 @@ function __vmOnCssReady(fn) {
 							if (playCtx.state !== "running") {
 								await Promise.race([
 									playCtx.resume().catch(() => {}),
-									new Promise(r => setTimeout(r, 400))
+									new Promise(r => setTimeout(r, 60))
 								]);
 							}
 							if (cancelToken && cancelToken.cancelled) return Promise.resolve();
-							if (playCtx.state === "running") {
+							if (playCtx.state === "running" && !entry.decodeFailed) {
 								try {
 									let audioBuffer = (entry.decodedCtx === playCtx) ? entry.decodedBuffer : null;
 									if (!audioBuffer) {
@@ -7396,8 +7400,8 @@ function __vmOnCssReady(fn) {
 											}
 										};
 									});
-								} catch (decodeErr) {
-									console.warn("Web Audio decode failed, falling back to HTMLAudioElement:", decodeErr);
+								} catch (_) {
+									entry.decodeFailed = true;
 								}
 							}
 						}
@@ -10396,17 +10400,14 @@ function __vmOnCssReady(fn) {
 				}
 			});
 		}
-
-function __vmStartApp() {
-  __vmOnCssReady(initAppOnReady);
-}
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", __vmStartApp);
-} else {
-  __vmStartApp();
-}
-window.addEventListener("load", __vmStartApp);
-
+		(window.__vocabCssReady || Promise.resolve()).then(function () {
+			if (document.readyState === 'loading') {
+				document.addEventListener('DOMContentLoaded', initAppOnReady);
+			} else {
+				initAppOnReady();
+			}
+		});
+		window.onload = initAppOnReady;
 		(function () {
 			const el = document.getElementById('mmsCounter');
 			let lastFetch = 0;

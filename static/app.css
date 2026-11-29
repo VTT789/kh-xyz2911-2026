@@ -2976,12 +2976,6 @@
 				}
 		
 
-/* Mount container transparent to full-viewport layout */
-#app {
-  display: contents;
-}
-
-/* Retain native text selection inside all inputs and textareas */
 input,
 textarea,
 [contenteditable="true"] {
@@ -2990,11 +2984,8 @@ textarea,
   -ms-user-select: text !important;
   user-select: text !important;
 }
-
-/* Print / PDF export deterrent */
 @media print {
-  html, body, #app {
+  body {
     display: none !important;
-    visibility: hidden !important;
   }
 }
